@@ -1,0 +1,251 @@
+--// Services
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+local hrp = nil
+
+--// Variables
+local autoFarmActive = false
+local partList = {}
+local cooldownTime = 2 -- seconds between teleports
+
+--// Function to create parts dynamically
+local function createParts()
+	partList = {}
+	local normalStages = game.Workspace.BoatStages.NormalStages
+	local stages = {}
+
+	for _, stage in pairs(normalStages:GetChildren()) do
+		if stage:IsA("Model") and stage.Name:match("CaveStage%d") then
+			table.insert(stages, stage)
+		end
+	end
+	table.sort(stages, function(a,b)
+		local aNum = tonumber(a.Name:match("%d+"))
+		local bNum = tonumber(b.Name:match("%d+"))
+		return aNum < bNum
+	end)
+
+	for _, stage in pairs(stages) do
+		local darknessFolder = stage:FindFirstChild("DarknessPart") or Instance.new("Folder", stage)
+		darknessFolder.Name = "DarknessPart"
+
+		local part = Instance.new("Part")
+		part.Size = Vector3.new(5,1,5)
+		part.Anchored = true
+		part.CanCollide = true
+		part.Position = stage:GetModelCFrame().p + Vector3.new(0, 2, 0)
+		part.Name = "1"
+		part.Parent = darknessFolder
+		table.insert(partList, part)
+	end
+
+	local endModel = normalStages:FindFirstChild("TheEnd")
+	if endModel and endModel:FindFirstChild("GoldenChest") then
+		local chest = endModel.GoldenChest
+		local chestPart = Instance.new("Part")
+		chestPart.Size = Vector3.new(5,1,5)
+		chestPart.Anchored = true
+		chestPart.CanCollide = false
+		chestPart.Position = chest:GetModelCFrame().p + Vector3.new(0,5,0)
+		chestPart.Name = "GoldenChestTeleport"
+		chestPart.Parent = endModel
+		table.insert(partList, chestPart)
+	end
+end
+
+--// Function to make GUI draggable
+local function makeDraggable(frame)
+	local dragging = false
+	local dragInput, mousePos, framePos
+
+	local function update(input)
+		local delta = input.Position - mousePos
+		frame.Position = UDim2.new(
+			framePos.X.Scale,
+			framePos.X.Offset + delta.X,
+			framePos.Y.Scale,
+			framePos.Y.Offset + delta.Y
+		)
+	end
+
+	frame.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			mousePos = input.Position
+			framePos = frame.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
+			end)
+		end
+	end)
+
+	frame.InputChanged:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			dragInput = input
+		end
+	end)
+
+	UIS.InputChanged:Connect(function(input)
+		if input == dragInput and dragging then
+			update(input)
+		end
+	end)
+end
+
+--// Function to create GUI
+local function createGUI()
+	local screenGui = Instance.new("ScreenGui")
+	screenGui.Name = "NoobHubGUI"
+	screenGui.ResetOnSpawn = false
+	screenGui.Parent = player:WaitForChild("PlayerGui")
+
+	local mainFrame = Instance.new("Frame")
+	mainFrame.Size = UDim2.new(0.8, 0, 0.8, 0)
+	mainFrame.Position = UDim2.new(0.1, 0, 0.1, 0)
+	mainFrame.BackgroundColor3 = Color3.fromRGB(40,40,40)
+	mainFrame.BorderSizePixel = 0
+	mainFrame.AnchorPoint = Vector2.new(0,0)
+	mainFrame.Parent = screenGui
+	mainFrame.ClipsDescendants = true
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0,15)
+	corner.Parent = mainFrame
+
+	-- NoobHub text
+	local title = Instance.new("TextLabel")
+	title.Size = UDim2.new(0.6,0,0,40)
+	title.Position = UDim2.new(0,10,0,10)
+	title.BackgroundTransparency = 1
+	title.Text = "Noob Hub: Build A Boat For Treasure"
+	title.TextColor3 = Color3.fromRGB(220,220,220)
+	title.Font = Enum.Font.IndieFlower
+	title.TextScaled = false
+	title.TextSize = 22
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.Parent = mainFrame
+
+	-- Close button
+	local closeButton = Instance.new("TextButton")
+	closeButton.Size = UDim2.new(0,30,0,30)
+	closeButton.Position = UDim2.new(1,-35,0,5)
+	closeButton.BackgroundColor3 = Color3.fromRGB(80,80,80)
+	closeButton.TextColor3 = Color3.fromRGB(255,255,255)
+	closeButton.Font = Enum.Font.IndieFlower
+	closeButton.Text = "X"
+	closeButton.TextSize = 20
+	closeButton.Parent = mainFrame
+	local closeCorner = Instance.new("UICorner")
+	closeCorner.CornerRadius = UDim.new(0,10)
+	closeCorner.Parent = closeButton
+	closeButton.MouseButton1Click:Connect(function()
+		screenGui:Destroy()
+	end)
+
+	-- Minimize button
+	local minButton = Instance.new("TextButton")
+	minButton.Size = UDim2.new(0,30,0,30)
+	minButton.Position = UDim2.new(1,-70,0,5)
+	minButton.BackgroundColor3 = Color3.fromRGB(80,80,80)
+	minButton.TextColor3 = Color3.fromRGB(255,255,255)
+	minButton.Font = Enum.Font.IndieFlower
+	minButton.Text = "-"
+	minButton.TextSize = 20
+	minButton.Parent = mainFrame
+	local minCorner = Instance.new("UICorner")
+	minCorner.CornerRadius = UDim.new(0,10)
+	minCorner.Parent = minButton
+
+	-- Minimized toggle button (top center)
+	local minimizedCircle = Instance.new("TextButton")
+	minimizedCircle.Size = UDim2.new(0,50,0,50)
+	minimizedCircle.Position = UDim2.new(0.5, -25, 0, 5) -- top middle
+	minimizedCircle.BackgroundColor3 = Color3.fromRGB(40,40,40)
+	minimizedCircle.TextColor3 = Color3.fromRGB(255,255,255)
+	minimizedCircle.Font = Enum.Font.IndieFlower
+	minimizedCircle.Text = "+"
+	minimizedCircle.Visible = false
+	minimizedCircle.Parent = screenGui
+	local circleCorner = Instance.new("UICorner")
+	circleCorner.CornerRadius = UDim.new(0,25)
+	circleCorner.Parent = minimizedCircle
+
+	minButton.MouseButton1Click:Connect(function()
+		mainFrame.Visible = false
+		minimizedCircle.Visible = true
+	end)
+
+	minimizedCircle.MouseButton1Click:Connect(function()
+		mainFrame.Visible = true
+		minimizedCircle.Visible = false
+	end)
+
+	-- Scrolling Frame
+	local scrollingFrame = Instance.new("ScrollingFrame")
+	scrollingFrame.Size = UDim2.new(1, -20, 1, -70)
+	scrollingFrame.Position = UDim2.new(0,10,0,60)
+	scrollingFrame.BackgroundColor3 = Color3.fromRGB(60,60,60)
+	scrollingFrame.BorderSizePixel = 0
+	scrollingFrame.CanvasSize = UDim2.new(0,0,0,0)
+	scrollingFrame.ScrollBarThickness = 8
+	scrollingFrame.Parent = mainFrame
+
+	local uiList = Instance.new("UIListLayout")
+	uiList.Padding = UDim.new(0,10)
+	uiList.Parent = scrollingFrame
+
+	-- Auto Farm Button
+	local autoButton = Instance.new("TextButton")
+	autoButton.Size = UDim2.new(1,0,0,60)
+	autoButton.Text = "Auto Farm"
+	autoButton.BackgroundColor3 = Color3.fromRGB(100,100,100)
+	autoButton.TextColor3 = Color3.fromRGB(255,255,255)
+	autoButton.Font = Enum.Font.IndieFlower
+	autoButton.TextSize = 30
+	autoButton.Parent = scrollingFrame
+
+	local buttonCorner = Instance.new("UICorner")
+	buttonCorner.CornerRadius = UDim.new(0,12)
+	buttonCorner.Parent = autoButton
+
+	scrollingFrame.CanvasSize = UDim2.new(0,0,0,uiList.AbsoluteContentSize.Y)
+	uiList:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+		scrollingFrame.CanvasSize = UDim2.new(0,0,0,uiList.AbsoluteContentSize.Y + 10)
+	end)
+
+	makeDraggable(mainFrame)
+
+	-- Auto Farm logic (fixed)
+	autoButton.MouseButton1Click:Connect(function()
+		autoFarmActive = not autoFarmActive
+		if autoFarmActive then
+			autoButton.Text = "Stop Auto Farm"
+			spawn(function()
+				-- Wait for character and HRP
+				local character = player.Character or player.CharacterAdded:Wait()
+				local hrp = character:WaitForChild("HumanoidRootPart")
+
+				for _, part in pairs(partList) do
+					if not autoFarmActive then break end
+					if part and part.Parent then
+						hrp.CFrame = CFrame.new(part.Position + Vector3.new(0,5,0))
+						wait(cooldownTime)
+					end
+				end
+
+				autoFarmActive = false
+				autoButton.Text = "Auto Farm"
+			end)
+		else
+			autoButton.Text = "Auto Farm"
+		end
+	end)
+end
+
+--// Execution
+createParts()
+createGUI()
